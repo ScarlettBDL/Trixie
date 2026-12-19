@@ -1,0 +1,12 @@
+name = "buzon-privado"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "buzon-privado"
+database_id = "7800f63d-4081-4c45-bb63-45e634d9f905"
+
+# Purga de mensajes vencidos cada 6 horas
+[triggers]
+crons = ["0 */6 * * *"]
