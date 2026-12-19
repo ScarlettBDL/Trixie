@@ -5,6 +5,9 @@ const MAX_BLOB = 64 * 1024;            // 64 KB por mensaje (base64)
 const MAX_PER_INBOX = 500;             // tope de mensajes pendientes por buzón
 const TTL_MS = 14 * 24 * 3600 * 1000;  // se borran a los 14 días
 const ID_RE = /^[A-Za-z0-9_-]{22,64}$/;
+// Handle público de 8 caracteres sin I, O, 0, 1 (la app lo muestra como Trixie-XXXX-XXXX)
+const HANDLE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
+const PUB_RE = /^[A-Za-z0-9_-]{43,128}$/;
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -39,20 +42,41 @@ async function authInbox(req, env, inbox) {
   return safeEqual(row.read_hash, await sha256Hex(key));
 }
 
-// POST /register  {id, readKey}  -> crea un buzón (el cliente genera ambos al azar)
+// POST /register  {id, readKey, handle, pubkey}
+// El cliente genera todo al azar. Si el handle ya está tomado devuelve 409 "handle_taken":
+// el cliente genera otro y reintenta.
 async function register(req, env) {
-  const body = await readBody(req, 1024);
+  const body = await readBody(req, 2048);
   let data;
   try { data = JSON.parse(body); } catch { return json({ error: "bad_json" }, 400); }
-  const { id, readKey } = data || {};
-  if (!ID_RE.test(id || "") || typeof readKey !== "string" || readKey.length < 32 || readKey.length > 128) {
+  const { id, readKey, handle, pubkey } = data || {};
+  if (
+    !ID_RE.test(id || "") ||
+    typeof readKey !== "string" || readKey.length < 32 || readKey.length > 128 ||
+    !HANDLE_RE.test(handle || "") ||
+    !PUB_RE.test(pubkey || "")
+  ) {
     return json({ error: "bad_params" }, 400);
   }
-  const res = await env.DB.prepare("INSERT OR IGNORE INTO inboxes (id, read_hash, created_at) VALUES (?, ?, ?)")
-    .bind(id, await sha256Hex(readKey), Date.now())
-    .run();
-  if (!res.meta.changes) return json({ error: "exists" }, 409);
+  try {
+    await env.DB.prepare(
+      "INSERT INTO inboxes (id, read_hash, created_at, handle, pubkey) VALUES (?, ?, ?, ?, ?)"
+    ).bind(id, await sha256Hex(readKey), Date.now(), handle, pubkey).run();
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (msg.includes("handle")) return json({ error: "handle_taken" }, 409);
+    return json({ error: "exists" }, 409);
+  }
   return json({ ok: true }, 201);
+}
+
+// GET /lookup/:handle -> {pubkey, inbox}: así se agrega un contacto con solo su ID corto
+async function lookup(env, handleRaw) {
+  const handle = handleRaw.toUpperCase();
+  if (!HANDLE_RE.test(handle)) return json({ error: "bad_handle" }, 400);
+  const row = await env.DB.prepare("SELECT pubkey, id FROM inboxes WHERE handle = ?").bind(handle).first();
+  if (!row) return json({ error: "not_found" }, 404);
+  return json({ pubkey: row.pubkey, inbox: row.id });
 }
 
 // POST /send/:inbox  body = blob cifrado en base64 -> cualquiera con el ID puede dejar mensajes
@@ -97,6 +121,7 @@ export default {
     const parts = url.pathname.split("/").filter(Boolean);
     try {
       if (req.method === "POST" && parts[0] === "register") return await register(req, env);
+      if (req.method === "GET" && parts[0] === "lookup" && parts[1]) return await lookup(env, parts[1]);
       if (req.method === "POST" && parts[0] === "send" && parts[1]) return await send(req, env, parts[1]);
       if (req.method === "GET" && parts[0] === "fetch" && parts[1]) return await fetchMsgs(req, env, parts[1], url);
       if (req.method === "POST" && parts[0] === "ack" && parts[1]) return await ack(req, env, parts[1]);
