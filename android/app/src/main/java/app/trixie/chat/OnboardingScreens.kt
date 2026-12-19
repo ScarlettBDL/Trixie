@@ -215,7 +215,7 @@ fun ProfileScreen(vm: AppViewModel, onFinish: () -> Unit) {
                 onValueChange = { if (it.length <= 24) nick = it },
                 label = { Text("Apodo") },
                 singleLine = true,
-                enabled = !created,
+                enabled = !created && !vm.profileBusy,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(
@@ -224,6 +224,17 @@ fun ProfileScreen(vm: AppViewModel, onFinish: () -> Unit) {
                 ),
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             )
+
+            val problem = vm.profileError
+            if (problem != null && !created) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = problem,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
 
             if (created) {
                 Spacer(Modifier.height(20.dp))
@@ -238,12 +249,12 @@ fun ProfileScreen(vm: AppViewModel, onFinish: () -> Unit) {
                     focus.clearFocus()
                     vm.createProfile(nick)
                 },
-                enabled = nick.isNotBlank(),
+                enabled = nick.isNotBlank() && !vm.profileBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
             ) {
-                Text("Crear mi ID")
+                Text(if (vm.profileBusy) "Creando tu ID…" else "Crear mi ID")
             }
             Spacer(Modifier.height(8.dp))
         } else {

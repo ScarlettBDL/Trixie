@@ -64,7 +64,26 @@ fun HomeScreen(vm: AppViewModel) {
     val tab = vm.homeTab
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Trixie", fontWeight = FontWeight.Bold) })
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Trixie", fontWeight = FontWeight.Bold)
+                        if (!vm.online) {
+                            Text(
+                                text = "Sin conexión",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (!vm.registered) {
+                            Text(
+                                text = "Conectando…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+            )
         },
         bottomBar = {
             NavigationBar {

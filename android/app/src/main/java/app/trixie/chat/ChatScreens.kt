@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
 fun AddContactScreen(vm: AppViewModel) {
     var idText by rememberSaveable { mutableStateOf("") }
     var alias by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val error = vm.addError
 
     BackHandler { vm.go(Route.Home) }
 
@@ -101,7 +101,7 @@ fun AddContactScreen(vm: AppViewModel) {
                 value = idText,
                 onValueChange = {
                     idText = it
-                    error = null
+                    vm.clearAddError()
                 },
                 label = { Text("ID") },
                 placeholder = { Text("Trixie-XXXX-XXXX") },
@@ -127,17 +127,17 @@ fun AddContactScreen(vm: AppViewModel) {
                     capitalization = KeyboardCapitalization.Words,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { error = vm.addContact(idText, alias) }),
+                keyboardActions = KeyboardActions(onDone = { vm.addContact(idText, alias) }),
             )
             Spacer(Modifier.height(24.dp))
             Button(
-                onClick = { error = vm.addContact(idText, alias) },
-                enabled = idText.isNotBlank(),
+                onClick = { vm.addContact(idText, alias) },
+                enabled = idText.isNotBlank() && !vm.addBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
             ) {
-                Text("Añadir")
+                Text(if (vm.addBusy) "Buscando…" else "Añadir")
             }
         }
     }
@@ -200,7 +200,7 @@ fun ChatScreen(vm: AppViewModel, handle: String) {
                             text = { Text(if (contact.blocked) "Desbloquear" else "Bloquear") },
                             leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
                             onClick = {
-                                contact.blocked = !contact.blocked
+                                vm.toggleBlock(contact)
                                 menu = false
                             },
                         )
@@ -364,7 +364,12 @@ private fun MessageBubble(message: ChatMessage) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(text = message.text, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    text = formatClock(message.time),
+                    text = formatClock(message.time) + when {
+                        !mine -> ""
+                        message.status == MsgStatus.PENDING -> "  ·  enviando…"
+                        message.status == MsgStatus.FAILED -> "  ·  no se pudo enviar"
+                        else -> "  ✓"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.End),
                     color = (if (mine) colors.onPrimary else colors.onSurfaceVariant).copy(alpha = 0.7f),
